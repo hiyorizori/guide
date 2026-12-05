@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate, max-age=0">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>채팅 관리 기준</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #f4f4f4;
+      --surface: #fff;
+      --text: #42343c;
+      --title: #50243d;
+      --accent: #9c3567;
+      --header: #ffdeec;
+      --tint: #fdeaf2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--page);
+      color: var(--text);
+      font: 1rem/1.75 system-ui, sans-serif;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+    main {
+      max-inline-size: 50rem;
+      margin-inline: auto;
+      padding: clamp(1rem, 4vw, 3rem) clamp(.75rem, 3vw, 1.5rem) 3rem;
+    }
+    main[hidden], .status[hidden] { display: none; }
+    h1, section {
+      padding: clamp(1rem, 4vw, 1.75rem);
+      border-radius: .875rem;
+      background: var(--surface);
+    }
+    h1, h2, h3, h4 {
+      margin: 0;
+      color: var(--title);
+      line-height: 1.35;
+    }
+    h1 {
+      margin-block-end: 1.25rem;
+      background: var(--header);
+      font-size: clamp(1.5rem, 4vw, 2.25rem);
+    }
+    section + section { margin-block-start: .875rem; }
+    h2 { font-size: clamp(1.125rem, 3vw, 1.3rem); }
+    h3, h4 {
+      margin-block-start: 1.25rem;
+      color: var(--accent);
+      font-size: 1.0625rem;
+    }
+    p, ul, ol, blockquote { margin-block: .75rem 0; }
+    ul, ol { padding-inline-start: 1.35rem; }
+    li + li { margin-block-start: .35rem; }
+    li::marker { color: var(--accent); }
+    section > p:first-of-type {
+      padding: .65rem .85rem;
+      border-radius: .5rem;
+      background: var(--tint);
+    }
+    strong { color: var(--title); }
+    code {
+      padding: .08em .32em;
+      border-radius: .3em;
+      background: var(--tint);
+      color: var(--accent);
+      font: inherit;
+      font-size: .94em;
+    }
+    blockquote {
+      margin-inline: 0;
+      padding: .25rem .9rem;
+      border-inline-start: 3px solid var(--accent);
+      color: #67505c;
+    }
+    .status {
+      width: min(38rem, calc(100% - 2rem));
+      margin: 18vh auto 0;
+      padding: 1rem 1.2rem;
+      border: 1px solid #ead7e0;
+      border-radius: .8rem;
+      background: #fff;
+      color: var(--text);
+      font-size: .9rem;
+    }
+    @media print {
+      :root {
+        --page: #fff;
+        --surface: #fff;
+        --text: #222;
+        --title: #111;
+        --accent: #222;
+        --header: #fff;
+        --tint: #fff;
+      }
+      main { max-inline-size: none; padding: 0; }
+      h1, section { padding: 0; }
+      h2, h3, h4 { break-after: avoid; }
+      section > p:first-of-type { padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <p class="status" id="status" role="status" aria-live="polite" hidden></p>
+  <main id="guide" hidden></main>
+  <script>
+    const guide = document.getElementById('guide');
+    const status = document.getElementById('status');
+
+    function showStatus(message) {
+      status.textContent = message;
+      status.hidden = false;
+    }
+
+    function decodeBase64Url(value) {
+      const base64 = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
+      const binary = atob(base64);
+      return Uint8Array.from(binary, character => character.charCodeAt(0));
+    }
+
+    function encodeBase64Url(bytes) {
+      let binary = '';
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    }
+
+    function appendInline(parent, text) {
+      const token = /(`[^`]+`|\*\*.+?\*\*|\*[^*]+\*|_[^_]+_)/g;
+      let offset = 0;
+      for (const match of text.matchAll(token)) {
+        const index = match.index ?? 0;
+        if (index > offset) parent.append(document.createTextNode(text.slice(offset, index)));
+        const value = match[0];
+        let element;
+        let content;
+        if (value.startsWith('`')) { element = document.createElement('code'); content = value.slice(1, -1); }
+        else if (value.startsWith('**')) { element = document.createElement('strong'); content = value.slice(2, -2); }
+        else if (value.startsWith('*')) { element = document.createElement('em'); content = value.slice(1, -1); }
+        else { element = document.createElement('em'); content = value.slice(1, -1); }
+        element.textContent = content;
+        parent.append(element);
+        offset = index + value.length;
+      }
+      if (offset < text.length) parent.append(document.createTextNode(text.slice(offset)));
+    }
+
+    function renderMarkdown(markdown) {
+      const root = document.createDocumentFragment();
+      let section = null;
+      let paragraph = [];
+      let list = null;
+      let quote = [];
+      let fenced = null;
+
+      const destination = () => section ?? root;
+      const flushParagraph = () => {
+        if (!paragraph.length) return;
+        const p = document.createElement('p');
+        appendInline(p, paragraph.join(' '));
+        destination().append(p);
+        paragraph = [];
+      };
+      const flushList = () => { list = null; };
+      const flushQuote = () => {
+        if (!quote.length) return;
+        const block = document.createElement('blockquote');
+        appendInline(block, quote.join(' '));
+        destination().append(block);
+        quote = [];
+      };
+      const flush = () => { flushParagraph(); flushList(); flushQuote(); };
+
+      for (const rawLine of markdown.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+        const line = rawLine.trimEnd();
+        const trimmed = line.trim();
+        if (trimmed.startsWith('```')) {
+          flush();
+          if (fenced === null) {
+            fenced = [];
+          } else {
+            const pre = document.createElement('pre');
+            const code = document.createElement('code');
+            code.textContent = fenced.join('\n');
+            pre.append(code);
+            destination().append(pre);
+            fenced = null;
+          }
+          continue;
+        }
+        if (fenced !== null) { fenced.push(line); continue; }
+        const heading = /^(#{1,4})\s+(.+)$/.exec(trimmed);
+        if (heading) {
+          flush();
+          const level = heading[1].length;
+          if (level === 2) {
+            section = document.createElement('section');
+            root.append(section);
+          }
+          const target = level === 1 ? root : destination();
+          const h = document.createElement(`h${level}`);
+          appendInline(h, heading[2]);
+          target.append(h);
+          continue;
+        }
+        if (!trimmed) { flushParagraph(); flushQuote(); continue; }
+        const item = /^\s*[-*+]\s+(.+)$/.exec(line) ?? /^\s*\d+[.)]\s+(.+)$/.exec(line);
+        if (item) {
+          flushParagraph();
+          flushQuote();
+          const ordered = /^\s*\d+[.)]\s+/.test(line);
+          const type = ordered ? 'ol' : 'ul';
+          if (!list || list.tagName.toLowerCase() !== type) {
+            list = document.createElement(type);
+            destination().append(list);
+          }
+          const li = document.createElement('li');
+          appendInline(li, item[1]);
+          list.append(li);
+          continue;
+        }
+        if (trimmed.startsWith('>')) {
+          flushParagraph();
+          flushList();
+          quote.push(trimmed.replace(/^>\s?/, ''));
+          continue;
+        }
+        flushList();
+        flushQuote();
+        paragraph.push(trimmed);
+      }
+      if (fenced !== null) {
+        const pre = document.createElement('pre');
+        const code = document.createElement('code');
+        code.textContent = fenced.join('\n');
+        pre.append(code);
+        destination().append(pre);
+      }
+      flush();
+      return root;
+    }
+
+    async function openGuide() {
+      const route = /(?:^|\/)([A-Za-z0-9_-]{43})\/?$/.exec(location.pathname);
+      const hash = route?.[1];
+      if (!hash) return;
+      showStatus('문서를 불러오는 중입니다.');
+      try {
+        if (!/^[A-Za-z0-9_-]{43}$/.test(hash)) throw new Error('주소의 hash 형식이 올바르지 않습니다.');
+        if (location.protocol === 'file:') {
+          throw new Error('브라우저 보안 정책상 file:// 주소에서는 같은 폴더의 JSON을 자동으로 읽을 수 없습니다. 로컬 웹 서버나 HTTPS 주소로 열어 주세요.');
+        }
+        if (!globalThis.crypto?.subtle) throw new Error('HTTPS 또는 localhost 주소로 열어 주세요.');
+        const keyBytes = decodeBase64Url(hash);
+        if (keyBytes.length !== 32 || encodeBase64Url(keyBytes) !== hash) throw new Error('주소의 hash 형식이 올바르지 않습니다.');
+
+        const basePath = location.pathname.replace(/[A-Za-z0-9_-]{43}\/?$/, '') || '/';
+        const baseUrl = new URL(basePath.endsWith('/') ? basePath : `${basePath}/`, location.origin);
+        const response = await fetch(new URL('guide.json', baseUrl), { cache: 'no-store', redirect: 'error' });
+        if (!response.ok) throw new Error('해당 hash의 JSON 파일을 찾을 수 없습니다.');
+        const envelope = await response.json();
+        if (envelope?.version !== 1 || envelope.cipher !== 'AES-256-GCM'
+            || typeof envelope.iv !== 'string' || typeof envelope.data !== 'string') {
+          throw new Error('암호화된 문서 파일 형식이 올바르지 않습니다.');
+        }
+
+        const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
+        let plaintext;
+        try {
+          plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: decodeBase64Url(envelope.iv) }, key, decodeBase64Url(envelope.data));
+        } catch {
+          throw new Error('복호화에 실패했습니다. 주소와 JSON 파일이 서로 맞는지 확인해 주세요.');
+        }
+        const markdown = new TextDecoder('utf-8', { fatal: true }).decode(plaintext);
+        const rendered = renderMarkdown(markdown);
+        guide.replaceChildren(rendered);
+        const title = markdown.match(/^#\s+(.+)$/m)?.[1];
+        if (title) document.title = title;
+        status.hidden = true;
+        guide.hidden = false;
+      } catch (error) {
+        showStatus(error instanceof Error ? error.message : '문서를 불러오지 못했습니다.');
+      }
+    }
+
+    void openGuide();
+  </script>
+</body>
+</html>

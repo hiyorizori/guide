@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate, max-age=0">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>문서를 불러오는 중</title>
+</head>
+<body>
+  <p id="status" role="status">주소를 확인하고 있습니다.</p>
+  <script>
+    async function openHashRoute() {
+      const tokenRoute = /(?:^|\/)[A-Za-z0-9_-]{43}\/?$/.test(location.pathname);
+      if (!tokenRoute) {
+        document.getElementById('status').textContent = '요청한 페이지를 찾을 수 없습니다.';
+        return;
+      }
+      const prefix = location.pathname.replace(/[A-Za-z0-9_-]{43}\/?$/, '') || '/';
+      const basePath = prefix.endsWith('/') ? prefix : `${prefix}/`;
+      const indexUrl = new URL('index.html', new URL(basePath, location.origin));
+      try {
+        const response = await fetch(indexUrl, { cache: 'no-store', redirect: 'error' });
+        if (!response.ok) throw new Error();
+        const html = await response.text();
+        document.open();
+        document.write(html);
+        document.close();
+      } catch {
+        document.getElementById('status').textContent = '문서 페이지를 불러올 수 없습니다.';
+      }
+    }
+    void openHashRoute();
+  </script>
+</body>
+</html>

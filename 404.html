@@ -13,12 +13,12 @@
   <p id="status" role="status">주소를 확인하고 있습니다.</p>
   <script>
     async function openHashRoute() {
-      const tokenRoute = /(?:^|\/)[A-Za-z0-9_-]{43}\/?$/.test(location.pathname);
+      const tokenRoute = /(?:^|\/)(?:\d{8}(?:-r\d+)?\/)?[A-Za-z0-9_-]{43}\/?$/.test(location.pathname);
       if (!tokenRoute) {
         document.getElementById('status').textContent = '요청한 페이지를 찾을 수 없습니다.';
         return;
       }
-      const prefix = location.pathname.replace(/[A-Za-z0-9_-]{43}\/?$/, '') || '/';
+      const prefix = location.pathname.replace(/(?:\d{8}(?:-r\d+)?\/)?[A-Za-z0-9_-]{43}\/?$/, '') || '/';
       const basePath = prefix.endsWith('/') ? prefix : `${prefix}/`;
       const indexUrl = new URL('index.html', new URL(basePath, location.origin));
       try {

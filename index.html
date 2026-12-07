@@ -52,16 +52,30 @@
     }
     section + section { margin-block-start: .875rem; }
     h2 { font-size: clamp(1.125rem, 3vw, 1.3rem); }
-    h3, h4 {
+    h3 {
       margin-block-start: 1.25rem;
       color: var(--accent);
-      font-size: 1.0625rem;
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+    h3:not(:first-of-type) {
+      margin-block-start: 1.5rem;
+      padding-block-start: .75rem;
+      border-block-start: 1px solid #ead7e0;
+    }
+    h4 {
+      margin-block-start: .85rem;
+      color: var(--text);
+      font-size: .96rem;
+      font-weight: 600;
     }
     p, ul, ol, blockquote { margin-block: .75rem 0; }
     ul, ol { padding-inline-start: 1.35rem; }
     li + li { margin-block-start: .35rem; }
     li::marker { color: var(--accent); }
     strong { color: var(--title); }
+    a { color: var(--accent); text-decoration: underline; text-underline-offset: .15em; }
+    a:hover { color: var(--title); }
     code {
       padding: .08em .32em;
       border-radius: .3em;
@@ -87,6 +101,34 @@
       color: var(--text);
       font-size: .9rem;
     }
+    .version-panel {
+      width: min(50rem, calc(100% - 1.5rem));
+      margin: 1rem auto 0;
+      padding: .8rem 1rem;
+      border-radius: .75rem;
+      background: var(--surface);
+      color: var(--text);
+    }
+    .version-panel[hidden] { display: none; }
+    .version-panel summary { color: var(--accent); font-weight: 700; cursor: pointer; }
+    .version-controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .75rem; }
+    .version-controls select, .version-controls button {
+      min-height: 2.25rem;
+      padding: .35rem .6rem;
+      border: 1px solid #ead7e0;
+      border-radius: .4rem;
+      background: #fff;
+      color: var(--text);
+      font: inherit;
+    }
+    .version-controls button { color: var(--accent); cursor: pointer; font-weight: 650; }
+    .version-status { margin-block: .5rem 0; color: var(--text); font-size: .85rem; }
+    .version-diff { max-block-size: 45vh; margin-block-start: .5rem; padding: .5rem; overflow: auto; border-radius: .5rem; background: #faf7f9; }
+    .diff-line { display: grid; grid-template-columns: 1.2em minmax(0, 1fr); font: .82rem/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .diff-line.added { color: #176b3a; }
+    .diff-line.removed { color: #a23245; }
+    .diff-line.context { color: #847780; }
+    .diff-gap { padding: .2rem 0; color: #9b8d94; text-align: center; }
     @media print {
       :root {
         --page: #fff;
@@ -105,10 +147,26 @@
 </head>
 <body>
   <p class="status" id="status" role="status" aria-live="polite" hidden></p>
+  <details class="version-panel" id="version-panel" hidden>
+    <summary>이전 버전과 변경점 비교</summary>
+    <div class="version-controls">
+      <select id="version-select" aria-label="비교할 이전 버전"></select>
+      <button id="compare-version" type="button">비교</button>
+    </div>
+    <p class="version-status" id="version-status" role="status" aria-live="polite"></p>
+    <div class="version-diff" id="version-diff" hidden></div>
+  </details>
   <main id="guide" hidden></main>
   <script>
     const guide = document.getElementById('guide');
     const status = document.getElementById('status');
+    const versionPanel = document.getElementById('version-panel');
+    const versionSelect = document.getElementById('version-select');
+    const versionStatus = document.getElementById('version-status');
+    const versionDiff = document.getElementById('version-diff');
+    let versionEntries = [];
+    let currentMarkdown = '';
+    let assetBaseUrl = null;
 
     function showStatus(message) {
       status.textContent = message;
@@ -127,8 +185,153 @@
       return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
     }
 
+    function parseGuideRoute(pathname) {
+      const segments = pathname.split('/').filter(Boolean);
+      const key = segments.at(-1) || '';
+      if (!/^[A-Za-z0-9_-]{43}$/.test(key)) return null;
+      const possibleVersion = segments.at(-2) || '';
+      const versionId = /^\d{8}(?:-r\d+)?$/.test(possibleVersion) ? possibleVersion : null;
+      const routeSegmentCount = versionId ? 2 : 1;
+      const baseSegments = segments.slice(0, -routeSegmentCount);
+      const basePath = `/${baseSegments.join('/')}${baseSegments.length ? '/' : ''}`;
+      return { key, versionId, filename: versionId ? `guide_${versionId}.json` : 'guide.json', baseUrl: new URL(basePath, location.origin) };
+    }
+
+    function validateVersionEntry(entry) {
+      if (!entry || typeof entry !== 'object' || typeof entry.filename !== 'string' || typeof entry.key !== 'string') return null;
+      const legacy = entry.filename === 'guide.json' && entry.versionId == null;
+      const match = /^guide_(\d{8}(?:-r\d+)?)\.json$/.exec(entry.filename);
+      if (!legacy && (!match || entry.versionId !== match[1])) return null;
+      if (!/^[A-Za-z0-9_-]{43}$/.test(entry.key)) return null;
+      try {
+        const keyBytes = decodeBase64Url(entry.key);
+        if (keyBytes.length !== 32 || encodeBase64Url(keyBytes) !== entry.key) return null;
+      } catch { return null; }
+      return { versionId: legacy ? null : entry.versionId, filename: entry.filename, key: entry.key };
+    }
+
+    async function decryptEnvelopeSection(envelope, keyBytes, section = 'main') {
+      const payload = section === 'history' ? envelope?.history : envelope;
+      if (envelope?.version !== 1 || envelope.cipher !== 'AES-256-GCM'
+          || typeof payload?.iv !== 'string' || typeof payload?.data !== 'string') {
+        throw new Error('암호화된 문서 파일 형식이 올바르지 않습니다.');
+      }
+      const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
+      try {
+        return await crypto.subtle.decrypt({ name: 'AES-GCM', iv: decodeBase64Url(payload.iv) }, key, decodeBase64Url(payload.data));
+      } catch {
+        throw new Error(section === 'history' ? '버전 이력을 복호화하지 못했습니다.' : '복호화에 실패했습니다. 주소와 JSON 파일이 서로 맞는지 확인해 주세요.');
+      }
+    }
+
+    function setVersionEntries(entries) {
+      versionEntries = entries;
+      versionSelect.replaceChildren();
+      for (const [index, entry] of entries.entries()) {
+        const option = document.createElement('option');
+        option.value = String(index);
+        const revision = entry.versionId ? /-r(\d+)$/.exec(entry.versionId)?.[1] : null;
+        const date = entry.versionId ? `${entry.versionId.slice(0, 4)}-${entry.versionId.slice(4, 6)}-${entry.versionId.slice(6, 8)}` : null;
+        option.textContent = date ? `${date}${revision ? ` (수정 ${revision})` : ''}` : '이전 보관본';
+        versionSelect.append(option);
+      }
+      versionPanel.hidden = entries.length === 0;
+      if (entries.length) versionStatus.textContent = `이전 버전 ${entries.length}개를 불러왔습니다.`;
+    }
+
+    function createLineDiff(previousText, latestText) {
+      const previous = previousText.split(/\r?\n/);
+      const latest = latestText.split(/\r?\n/);
+      const width = latest.length + 1;
+      const cellCount = (previous.length + 1) * width;
+      if (cellCount > 4_000_000) throw new Error('문서가 커서 비교할 수 없습니다.');
+      const lcs = new Uint32Array(cellCount);
+      for (let i = previous.length - 1; i >= 0; i--) {
+        for (let j = latest.length - 1; j >= 0; j--) {
+          const cell = i * width + j;
+          lcs[cell] = previous[i] === latest[j]
+            ? lcs[(i + 1) * width + j + 1] + 1
+            : Math.max(lcs[(i + 1) * width + j], lcs[i * width + j + 1]);
+        }
+      }
+      const changes = [];
+      let i = 0;
+      let j = 0;
+      while (i < previous.length && j < latest.length) {
+        if (previous[i] === latest[j]) {
+          changes.push({ type: 'context', text: previous[i] });
+          i++;
+          j++;
+        }
+        else if (lcs[(i + 1) * width + j] >= lcs[i * width + j + 1]) changes.push({ type: 'removed', text: previous[i++] });
+        else changes.push({ type: 'added', text: latest[j++] });
+      }
+      while (i < previous.length) changes.push({ type: 'removed', text: previous[i++] });
+      while (j < latest.length) changes.push({ type: 'added', text: latest[j++] });
+      return changes;
+    }
+
+    function renderLineDiff(changes) {
+      const changedIndices = changes.map((line, index) => line.type !== 'context' ? index : -1).filter(index => index >= 0);
+      if (!changedIndices.length) {
+        versionDiff.hidden = true;
+        versionStatus.textContent = '두 버전 사이에 변경사항이 없습니다.';
+        return;
+      }
+      const visible = new Uint8Array(changes.length);
+      for (const index of changedIndices) {
+        for (let context = Math.max(0, index - 2); context <= Math.min(changes.length - 1, index + 2); context++) visible[context] = 1;
+      }
+      versionDiff.replaceChildren();
+      let skipped = false;
+      for (let index = 0; index < changes.length; index++) {
+        if (!visible[index]) {
+          if (!skipped) {
+            const gap = document.createElement('div');
+            gap.className = 'diff-gap';
+            gap.textContent = '…';
+            versionDiff.append(gap);
+          }
+          skipped = true;
+          continue;
+        }
+        skipped = false;
+        const change = changes[index];
+        const row = document.createElement('div');
+        row.className = `diff-line ${change.type}`;
+        const sign = document.createElement('span');
+        sign.textContent = change.type === 'added' ? '+' : change.type === 'removed' ? '−' : ' ';
+        const text = document.createElement('span');
+        text.textContent = change.text;
+        row.append(sign, text);
+        versionDiff.append(row);
+      }
+      versionDiff.hidden = false;
+      versionStatus.textContent = `변경된 줄 ${changedIndices.length}개를 표시합니다. 초록색은 추가, 붉은색은 삭제입니다.`;
+    }
+
+    async function compareSelectedVersion() {
+      const entry = versionEntries[Number(versionSelect.value)];
+      if (!entry || !assetBaseUrl) return;
+      versionStatus.textContent = '이전 버전을 불러와 비교하고 있습니다.';
+      versionDiff.hidden = true;
+      try {
+        const response = await fetch(new URL(entry.filename, assetBaseUrl), { cache: 'no-store', redirect: 'error' });
+        if (!response.ok) throw new Error(`${entry.filename} 파일을 찾을 수 없습니다.`);
+        const envelope = await response.json();
+        const keyBytes = decodeBase64Url(entry.key);
+        if (keyBytes.length !== 32 || encodeBase64Url(keyBytes) !== entry.key) throw new Error('이전 버전 키가 올바르지 않습니다.');
+        const plaintext = await decryptEnvelopeSection(envelope, keyBytes);
+        const previousMarkdown = new TextDecoder('utf-8', { fatal: true }).decode(plaintext);
+        renderLineDiff(createLineDiff(previousMarkdown, currentMarkdown));
+        versionPanel.open = true;
+      } catch (error) {
+        versionStatus.textContent = error instanceof Error ? error.message : '이전 버전을 비교하지 못했습니다.';
+      }
+    }
+
     function appendInline(parent, text) {
-      const token = /(`[^`]+`|\*\*.+?\*\*|\*[^*]+\*|_[^_]+_)/g;
+      const token = /(`[^`]+`|\[[^\]]+\]\([^)]+\)|\*\*.+?\*\*|\*[^*]+\*|_[^_]+_)/g;
       let offset = 0;
       for (const match of text.matchAll(token)) {
         const index = match.index ?? 0;
@@ -137,6 +340,28 @@
         let element;
         let content;
         if (value.startsWith('`')) { element = document.createElement('code'); content = value.slice(1, -1); }
+        else if (value.startsWith('[')) {
+          const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(value);
+          let href = null;
+          if (link) {
+            try {
+              const parsed = new URL(link[2], window.location.href);
+              if (['http:', 'https:', 'mailto:'].includes(parsed.protocol)) href = link[2];
+            } catch {}
+          }
+          if (href) {
+            element = document.createElement('a');
+            element.href = href;
+            element.target = '_blank';
+            element.rel = 'noopener noreferrer';
+            appendInline(element, link[1]);
+            parent.append(element);
+          } else {
+            parent.append(document.createTextNode(value));
+          }
+          offset = index + value.length;
+          continue;
+        }
         else if (value.startsWith('**')) { element = document.createElement('strong'); content = value.slice(2, -2); }
         else if (value.startsWith('*')) { element = document.createElement('em'); content = value.slice(1, -1); }
         else { element = document.createElement('em'); content = value.slice(1, -1); }
@@ -149,20 +374,38 @@
 
     function renderMarkdown(markdown) {
       const root = document.createDocumentFragment();
+      const headingCounters = [0, 0, 0, 0, 0];
       let section = null;
       let paragraph = [];
       let list = null;
+      let listIndent = 0;
       let quote = null;
 
       const destination = () => section ?? root;
+      const indentationWidth = value => value.replace(/\t/g, '  ').length;
+      const indentationStyle = spaces => spaces ? `${Math.min(spaces, 12) * 0.25}rem` : '';
+      const pushParagraph = (text, indent) => { if (text) paragraph.push({ text, indent }); };
       const flushParagraph = () => {
         if (!paragraph.length) return;
         const p = document.createElement('p');
-        appendInline(p, paragraph.join(' '));
+        if (paragraph.every(line => line.indent === paragraph[0].indent)) {
+          const margin = indentationStyle(paragraph[0].indent);
+          if (margin) p.style.marginInlineStart = margin;
+          appendInline(p, paragraph.map(line => line.text).join(' '));
+        } else {
+          for (const line of paragraph) {
+            const span = document.createElement('span');
+            span.style.display = 'block';
+            const margin = indentationStyle(line.indent);
+            if (margin) span.style.marginInlineStart = margin;
+            appendInline(span, line.text);
+            p.append(span);
+          }
+        }
         destination().append(p);
         paragraph = [];
       };
-      const flushList = () => { list = null; };
+      const flushList = () => { list = null; listIndent = 0; };
       const flushQuote = () => {
         if (quote === null) return;
         const block = document.createElement('blockquote');
@@ -179,6 +422,7 @@
 
       for (const rawLine of markdown.replace(/^\uFEFF/, '').split(/\r?\n/)) {
         const line = rawLine.trimEnd();
+        const indentation = indentationWidth(/^[\t ]*/.exec(rawLine)?.[0] || '');
         const trimmed = line.trim();
         if (quote !== null) {
           const close = line.indexOf('```');
@@ -189,7 +433,7 @@
             if (before) quote.push(before);
             flushQuote();
             const after = line.slice(close + 3).trim();
-            if (after) paragraph.push(after);
+            pushParagraph(after, indentation);
           }
           continue;
         }
@@ -199,7 +443,7 @@
           flushList();
           const before = line.slice(0, marker).trim();
           if (before) {
-            paragraph.push(before);
+            pushParagraph(before, indentation);
             flushParagraph();
           }
           const remainder = line.slice(marker + 3);
@@ -207,7 +451,7 @@
           if (close >= 0) {
             appendQuote(remainder.slice(0, close).trim());
             const after = remainder.slice(close + 3).trim();
-            if (after) paragraph.push(after);
+            pushParagraph(after, indentation);
           } else {
             quote = [];
             if (remainder.trim()) quote.push(remainder.trim());
@@ -218,37 +462,54 @@
         if (heading) {
           flush();
           const level = heading[1].length;
+          for (let deeper = level + 1; deeper < headingCounters.length; deeper++) headingCounters[deeper] = 0;
+          let headingText = heading[2];
+          const numberedHeading = /^(\d+)([.)])\s+(.+)$/.exec(headingText);
+          if (numberedHeading) {
+            const markerNumber = Number(numberedHeading[1]);
+            const number = markerNumber === 1 ? headingCounters[level] + 1 : markerNumber;
+            headingCounters[level] = number;
+            headingText = `${number}${numberedHeading[2]} ${numberedHeading[3]}`;
+          } else {
+            headingCounters[level] = 0;
+          }
           if (level === 2) {
             section = document.createElement('section');
             root.append(section);
           }
           const target = level === 1 ? root : destination();
           const h = document.createElement(`h${level}`);
-          appendInline(h, heading[2]);
+          const margin = indentationStyle(indentation);
+          if (margin) h.style.marginInlineStart = margin;
+          appendInline(h, headingText);
           target.append(h);
           continue;
         }
         if (!trimmed) { flushParagraph(); flushQuote(); continue; }
-        const item = /^\s*[-*+]\s+(.+)$/.exec(line) ?? /^\s*\d+[.)]\s+(.+)$/.exec(line);
+        const item = /^([\t ]*)[-*+]\s+(.+)$/.exec(line) ?? /^([\t ]*)\d+[.)]\s+(.+)$/.exec(line);
         if (item) {
           flushParagraph();
           flushQuote();
           const ordered = /^\s*\d+[.)]\s+/.test(line);
           const type = ordered ? 'ol' : 'ul';
-          if (!list || list.tagName.toLowerCase() !== type) {
+          const itemIndent = indentationWidth(item[1]);
+          if (!list || list.tagName.toLowerCase() !== type || listIndent !== itemIndent) {
             list = document.createElement(type);
+            listIndent = itemIndent;
+            const margin = indentationStyle(listIndent);
+            if (margin) list.style.marginInlineStart = margin;
             destination().append(list);
           }
           const li = document.createElement('li');
-          appendInline(li, item[1]);
+          appendInline(li, item[2]);
           list.append(li);
           continue;
         }
         flushList();
-        paragraph.push(trimmed);
+        pushParagraph(trimmed, indentation);
       }
       if (quote !== null) {
-        paragraph.push('```', ...quote);
+        paragraph.push(...['```', ...quote].map(text => ({ text, indent: 0 })));
         quote = null;
       }
       flush();
@@ -256,48 +517,49 @@
     }
 
     async function openGuide() {
-      const route = /(?:^|\/)([A-Za-z0-9_-]{43})\/?$/.exec(location.pathname);
-      const hash = route?.[1];
-      if (!hash) return;
+      const route = parseGuideRoute(location.pathname);
+      if (!route) return;
       showStatus('문서를 불러오는 중입니다.');
       try {
-        if (!/^[A-Za-z0-9_-]{43}$/.test(hash)) throw new Error('주소의 hash 형식이 올바르지 않습니다.');
         if (location.protocol === 'file:') {
           throw new Error('브라우저 보안 정책상 file:// 주소에서는 같은 폴더의 JSON을 자동으로 읽을 수 없습니다. 로컬 웹 서버나 HTTPS 주소로 열어 주세요.');
         }
         if (!globalThis.crypto?.subtle) throw new Error('HTTPS 또는 localhost 주소로 열어 주세요.');
-        const keyBytes = decodeBase64Url(hash);
-        if (keyBytes.length !== 32 || encodeBase64Url(keyBytes) !== hash) throw new Error('주소의 hash 형식이 올바르지 않습니다.');
-
-        const basePath = location.pathname.replace(/[A-Za-z0-9_-]{43}\/?$/, '') || '/';
-        const baseUrl = new URL(basePath.endsWith('/') ? basePath : `${basePath}/`, location.origin);
-        const response = await fetch(new URL('guide.json', baseUrl), { cache: 'no-store', redirect: 'error' });
-        if (!response.ok) throw new Error('해당 hash의 JSON 파일을 찾을 수 없습니다.');
+        const keyBytes = decodeBase64Url(route.key);
+        if (keyBytes.length !== 32 || encodeBase64Url(keyBytes) !== route.key) throw new Error('주소의 복호화 키 형식이 올바르지 않습니다.');
+        assetBaseUrl = route.baseUrl;
+        const response = await fetch(new URL(route.filename, assetBaseUrl), { cache: 'no-store', redirect: 'error' });
+        if (!response.ok) throw new Error(`${route.filename} 파일을 찾을 수 없습니다.`);
         const envelope = await response.json();
-        if (envelope?.version !== 1 || envelope.cipher !== 'AES-256-GCM'
-            || typeof envelope.iv !== 'string' || typeof envelope.data !== 'string') {
-          throw new Error('암호화된 문서 파일 형식이 올바르지 않습니다.');
-        }
-
-        const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
-        let plaintext;
-        try {
-          plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: decodeBase64Url(envelope.iv) }, key, decodeBase64Url(envelope.data));
-        } catch {
-          throw new Error('복호화에 실패했습니다. 주소와 JSON 파일이 서로 맞는지 확인해 주세요.');
-        }
+        const plaintext = await decryptEnvelopeSection(envelope, keyBytes);
         const markdown = new TextDecoder('utf-8', { fatal: true }).decode(plaintext);
+        currentMarkdown = markdown;
         const rendered = renderMarkdown(markdown);
         guide.replaceChildren(rendered);
         const title = markdown.match(/^#\s+(.+)$/m)?.[1];
         if (title) document.title = title;
         status.hidden = true;
         guide.hidden = false;
+
+        if (envelope.history) {
+          try {
+            const historyBytes = await decryptEnvelopeSection(envelope, keyBytes, 'history');
+            const parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(historyBytes));
+            if (!Array.isArray(parsed)) throw new Error();
+            const entries = parsed.map(validateVersionEntry);
+            if (entries.some(entry => entry === null)) throw new Error();
+            setVersionEntries(entries);
+          } catch {
+            versionPanel.hidden = false;
+            versionStatus.textContent = '문서는 열었지만 암호화된 버전 이력을 읽지 못했습니다.';
+          }
+        }
       } catch (error) {
         showStatus(error instanceof Error ? error.message : '문서를 불러오지 못했습니다.');
       }
     }
 
+    document.getElementById('compare-version').addEventListener('click', () => void compareSelectedVersion());
     void openGuide();
   </script>
 </body>

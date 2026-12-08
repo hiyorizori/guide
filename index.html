@@ -315,6 +315,8 @@
     const themeLabel = document.getElementById('theme-label');
     const themeStorageKey = 'hiyori-guide-theme';
     let versionEntries = [];
+    let versionMarkdownCache = new Map();
+    let versionMarkdownRequests = new Map();
     let latestMarkdown = '';
     let displayedVersionIndex = 0;
     let comparisonRequestId = 0;
@@ -449,6 +451,8 @@
 
     function setVersionEntries(latestEntry, entries) {
       versionEntries = [{ ...latestEntry, isLatest: true }, ...entries.map(entry => ({ ...entry, isLatest: false }))];
+      versionMarkdownCache = new Map([[0, latestMarkdown]]);
+      versionMarkdownRequests = new Map();
       versionSelect.replaceChildren();
       for (const [index, entry] of versionEntries.entries()) {
         const option = document.createElement('option');
@@ -460,6 +464,27 @@
       displayedVersionIndex = 0;
       versionPicker.hidden = false;
       versionPanel.hidden = entries.length === 0;
+    }
+
+    async function loadVersionMarkdown(index) {
+      if (versionMarkdownCache.has(index)) return versionMarkdownCache.get(index);
+      if (versionMarkdownRequests.has(index)) return versionMarkdownRequests.get(index);
+      const entry = versionEntries[index];
+      if (!entry) throw new Error('선택한 버전 정보를 찾을 수 없습니다.');
+      const request = (async () => {
+        const response = await fetch(new URL(entry.filename, assetBaseUrl), { cache: 'no-store', redirect: 'error' });
+        if (!response.ok) throw new Error(`${entry.filename} 파일을 찾을 수 없습니다.`);
+        const envelope = await response.json();
+        const keyBytes = decodeBase64Url(entry.key);
+        if (keyBytes.length !== 32 || encodeBase64Url(keyBytes) !== entry.key) throw new Error('버전 복호화 키가 올바르지 않습니다.');
+        const plaintext = await decryptEnvelopeSection(envelope, keyBytes);
+        const markdown = new TextDecoder('utf-8', { fatal: true }).decode(plaintext);
+        versionMarkdownCache.set(index, markdown);
+        return markdown;
+      })();
+      versionMarkdownRequests.set(index, request);
+      try { return await request; }
+      finally { versionMarkdownRequests.delete(index); }
     }
 
     async function showSelectedVersion() {
@@ -484,13 +509,7 @@
       versionLoadStatus.textContent = `${formatVersionLabel(entry)} 불러오는 중…`;
       versionLoadStatus.hidden = false;
       try {
-        const response = await fetch(new URL(entry.filename, assetBaseUrl), { cache: 'no-store', redirect: 'error' });
-        if (!response.ok) throw new Error(`${entry.filename} 파일을 찾을 수 없습니다.`);
-        const envelope = await response.json();
-        const keyBytes = decodeBase64Url(entry.key);
-        if (keyBytes.length !== 32 || encodeBase64Url(keyBytes) !== entry.key) throw new Error('버전 복호화 키가 올바르지 않습니다.');
-        const plaintext = await decryptEnvelopeSection(envelope, keyBytes);
-        const markdown = new TextDecoder('utf-8', { fatal: true }).decode(plaintext);
+        const markdown = await loadVersionMarkdown(index);
         renderGuideMarkdown(markdown);
         displayedVersionIndex = index;
         versionLoadStatus.textContent = `${formatVersionLabel(entry)} 표시 중`;
@@ -536,11 +555,11 @@
       return changes;
     }
 
-    function renderLineDiff(changes) {
+    function renderLineDiff(changes, selectedEntry, previousEntry) {
       const changedIndices = changes.map((line, index) => line.type !== 'context' ? index : -1).filter(index => index >= 0);
       if (!changedIndices.length) {
         versionDiff.hidden = true;
-        versionStatus.textContent = '두 버전 사이에 변경사항이 없습니다.';
+        versionStatus.textContent = `${formatVersionLabel(selectedEntry)}와 ${formatVersionLabel(previousEntry)} 사이에 변경사항이 없습니다.`;
         return;
       }
       const visible = new Uint8Array(changes.length);
@@ -572,7 +591,7 @@
         versionDiff.append(row);
       }
       versionDiff.hidden = false;
-      versionStatus.textContent = `변경된 줄 ${changedIndices.length}개를 표시합니다. 초록색은 추가, 붉은색은 삭제입니다.`;
+      versionStatus.textContent = `${formatVersionLabel(selectedEntry)}와 ${formatVersionLabel(previousEntry)} 비교, 변경된 줄 ${changedIndices.length}개. 초록색은 추가, 붉은색은 삭제입니다.`;
     }
 
     async function compareSelectedVersion() {
@@ -581,25 +600,23 @@
       const entry = versionEntries[selectedIndex];
       if (!entry || !assetBaseUrl) return;
       versionDiff.hidden = true;
-      if (entry.isLatest) {
-        versionStatus.textContent = '비교할 과거 버전을 선택해주세요.';
+      const previousEntry = versionEntries[selectedIndex + 1];
+      if (!previousEntry) {
+        versionStatus.textContent = '비교할 이전 버전이 없습니다.';
         return;
       }
-      versionStatus.textContent = '이전 버전을 불러와 비교하고 있습니다.';
+      versionStatus.textContent = `${formatVersionLabel(entry)}와 ${formatVersionLabel(previousEntry)} 비교 중입니다.`;
       try {
-        const response = await fetch(new URL(entry.filename, assetBaseUrl), { cache: 'no-store', redirect: 'error' });
-        if (!response.ok) throw new Error(`${entry.filename} 파일을 찾을 수 없습니다.`);
-        const envelope = await response.json();
-        const keyBytes = decodeBase64Url(entry.key);
-        if (keyBytes.length !== 32 || encodeBase64Url(keyBytes) !== entry.key) throw new Error('이전 버전 키가 올바르지 않습니다.');
-        const plaintext = await decryptEnvelopeSection(envelope, keyBytes);
-        const previousMarkdown = new TextDecoder('utf-8', { fatal: true }).decode(plaintext);
+        const [previousMarkdown, selectedMarkdown] = await Promise.all([
+          loadVersionMarkdown(selectedIndex + 1),
+          loadVersionMarkdown(selectedIndex),
+        ]);
         if (requestId !== comparisonRequestId || !versionPanel.open || Number(versionSelect.value) !== selectedIndex) return;
-        renderLineDiff(createLineDiff(previousMarkdown, latestMarkdown));
+        renderLineDiff(createLineDiff(previousMarkdown, selectedMarkdown), entry, previousEntry);
         versionPanel.open = true;
       } catch (error) {
         if (requestId !== comparisonRequestId || !versionPanel.open || Number(versionSelect.value) !== selectedIndex) return;
-        versionStatus.textContent = error instanceof Error ? error.message : '이전 버전을 비교하지 못했습니다.';
+        versionStatus.textContent = error instanceof Error ? error.message : '버전 간 변경사항을 비교하지 못했습니다.';
       }
     }
 

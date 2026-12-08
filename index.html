@@ -18,6 +18,28 @@
       --accent: #9c3567;
       --header: #ffdeec;
       --tint: #fdeaf2;
+      --border: #ead7e0;
+      --control: #fff;
+      --diff-surface: #faf7f9;
+      --added: #176b3a;
+      --removed: #a23245;
+      --muted: #847780;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --page: #17161a;
+      --surface: #242227;
+      --text: #d5d4d7;
+      --title: #f0dce7;
+      --accent: #e6a1c2;
+      --header: #342632;
+      --tint: #3a3039;
+      --border: #514650;
+      --control: #302c33;
+      --diff-surface: #211f24;
+      --added: #98d6aa;
+      --removed: #f0a0aa;
+      --muted: #aaa1ae;
     }
     * { box-sizing: border-box; }
     body {
@@ -29,12 +51,70 @@
       word-break: keep-all;
       overflow-wrap: anywhere;
     }
+    .guide-layout {
+      display: grid;
+      grid-template-columns: 14rem minmax(0, 50rem);
+      align-items: start;
+      gap: 1rem;
+      max-inline-size: 68rem;
+      margin-inline: auto;
+      padding-inline: .75rem;
+    }
+    .guide-layout[hidden] { display: none; }
+    .guide-layout:not(.has-toc) { grid-template-columns: minmax(0, 50rem); justify-content: center; }
     main {
       max-inline-size: 50rem;
-      margin-inline: auto;
+      min-inline-size: 0;
+      margin: 0;
       padding: clamp(1rem, 4vw, 3rem) clamp(.75rem, 3vw, 1.5rem) 3rem;
     }
-    main[hidden], .status[hidden] { display: none; }
+    main[hidden], .status[hidden], .guide-sidebar[hidden] { display: none; }
+    .guide-sidebar {
+      position: sticky;
+      inset-block-start: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: .5rem;
+      max-block-size: calc(100vh - 2rem);
+      min-block-size: 0;
+      margin-block-start: clamp(1rem, 4vw, 3rem);
+    }
+    .theme-toggle {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: .6rem;
+      inline-size: 100%;
+      min-block-size: 2.75rem;
+      padding: .55rem .75rem;
+      border: 0;
+      border-radius: .75rem;
+      outline: 0;
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: .9rem;
+      font-weight: 500;
+      text-align: start;
+      cursor: pointer;
+    }
+    .theme-toggle:hover, .theme-toggle:focus-visible { background: var(--tint); color: var(--accent); }
+    .theme-toggle svg { flex: none; inline-size: 1.35rem; block-size: 1.35rem; }
+    .theme-icon-moon, :root[data-theme="dark"] .theme-icon-sun { display: none; }
+    :root[data-theme="dark"] .theme-icon-moon { display: block; }
+    .toc {
+      flex: 1;
+      min-block-size: 0;
+      overflow: auto;
+      padding: .9rem .75rem;
+      border-radius: .75rem;
+      background: var(--surface);
+    }
+    .toc ol { margin-block-start: .5rem; padding: 0; list-style: none; font-size: .86rem; line-height: 1.45; }
+    .toc li + li { margin-block-start: .15rem; }
+    .toc a { display: block; padding: .3rem .4rem; border-radius: .35rem; color: var(--text); font-weight: 500; text-decoration: none; }
+    .toc a:hover, .toc a[aria-current="location"] { background: var(--tint); color: var(--accent); }
+    h2[id], h3[id], h4[id] { scroll-margin-block-start: 1rem; }
     h1, section {
       padding: clamp(1rem, 4vw, 1.75rem);
       border-radius: .875rem;
@@ -61,7 +141,7 @@
     h3:not(:first-of-type) {
       margin-block-start: 1.5rem;
       padding-block-start: .75rem;
-      border-block-start: 1px solid #ead7e0;
+      border-block-start: 1px solid var(--border);
     }
     h4 {
       margin-block-start: .85rem;
@@ -71,7 +151,7 @@
     }
     p, ul, ol, blockquote { margin-block: .75rem 0; }
     ul, ol { padding-inline-start: 1.35rem; }
-    li + li { margin-block-start: .35rem; }
+    li + li { margin-block-start: .25rem; }
     li::marker { color: var(--accent); }
     strong { color: var(--title); }
     a { color: var(--accent); text-decoration: underline; text-underline-offset: .15em; }
@@ -95,9 +175,9 @@
       width: min(38rem, calc(100% - 2rem));
       margin: 18vh auto 0;
       padding: 1rem 1.2rem;
-      border: 1px solid #ead7e0;
+      border: 1px solid var(--border);
       border-radius: .8rem;
-      background: #fff;
+      background: var(--control);
       color: var(--text);
       font-size: .9rem;
     }
@@ -115,20 +195,32 @@
     .version-controls select, .version-controls button {
       min-height: 2.25rem;
       padding: .35rem .6rem;
-      border: 1px solid #ead7e0;
+      border: 1px solid var(--border);
       border-radius: .4rem;
-      background: #fff;
+      background: var(--control);
       color: var(--text);
       font: inherit;
     }
     .version-controls button { color: var(--accent); cursor: pointer; font-weight: 650; }
     .version-status { margin-block: .5rem 0; color: var(--text); font-size: .85rem; }
-    .version-diff { max-block-size: 45vh; margin-block-start: .5rem; padding: .5rem; overflow: auto; border-radius: .5rem; background: #faf7f9; }
+    .version-diff { max-block-size: 45vh; margin-block-start: .5rem; padding: .5rem; overflow: auto; border-radius: .5rem; background: var(--diff-surface); }
     .diff-line { display: grid; grid-template-columns: 1.2em minmax(0, 1fr); font: .82rem/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .diff-line.added { color: #176b3a; }
-    .diff-line.removed { color: #a23245; }
-    .diff-line.context { color: #847780; }
-    .diff-gap { padding: .2rem 0; color: #9b8d94; text-align: center; }
+    .diff-line.added { color: var(--added); }
+    .diff-line.removed { color: var(--removed); }
+    .diff-line.context { color: var(--muted); }
+    .diff-gap { padding: .2rem 0; color: var(--muted); text-align: center; }
+    @media (max-width: 1100px) {
+      .guide-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+      .guide-sidebar { inset-block-start: .25rem; z-index: 2; max-block-size: 7rem; margin-block-start: .5rem; gap: .25rem; }
+      .theme-toggle { min-block-size: 2.2rem; padding: .25rem .55rem; }
+      .theme-toggle svg { inline-size: 1.2rem; block-size: 1.2rem; }
+      .toc { max-block-size: 4.5rem; padding: .35rem .55rem; }
+      .toc ol { display: flex; gap: .25rem; overflow-x: auto; margin: 0; padding-block: .15rem; }
+      .toc li + li { margin: 0; }
+      .toc a { padding: .3rem .5rem; white-space: nowrap; font-size: .82rem; }
+      h2[id], h3[id], h4[id] { scroll-margin-block-start: 8rem; }
+      main { padding: .75rem 0 2rem; }
+    }
     @media print {
       :root {
         --page: #fff;
@@ -138,7 +230,15 @@
         --accent: #222;
         --header: #fff;
         --tint: #fff;
+        --border: #ddd;
+        --control: #fff;
+        --diff-surface: #fff;
+        --added: #176b3a;
+        --removed: #a23245;
+        --muted: #777;
       }
+      .guide-layout { display: block; max-inline-size: none; padding: 0; }
+      .guide-sidebar { display: none; }
       main { max-inline-size: none; padding: 0; }
       h1, section { padding: 0; }
       h2, h3, h4 { break-after: avoid; }
@@ -156,7 +256,24 @@
     <p class="version-status" id="version-status" role="status" aria-live="polite"></p>
     <div class="version-diff" id="version-diff" hidden></div>
   </details>
-  <main id="guide" hidden></main>
+  <div class="guide-layout" id="guide-layout" hidden>
+    <aside class="guide-sidebar" id="guide-sidebar" hidden>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="다크 모드로 전환" aria-pressed="false" title="라이트 모드">
+        <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path>
+        </svg>
+        <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M20.2 15.2A8.5 8.5 0 0 1 8.8 3.8 8.7 8.7 0 1 0 20.2 15.2Z"></path>
+        </svg>
+        <span id="theme-label">라이트 모드</span>
+      </button>
+      <nav class="toc" id="toc" aria-label="문서 목차">
+        <ol id="toc-list"></ol>
+      </nav>
+    </aside>
+    <main id="guide" hidden></main>
+  </div>
   <script>
     const guide = document.getElementById('guide');
     const status = document.getElementById('status');
@@ -164,9 +281,71 @@
     const versionSelect = document.getElementById('version-select');
     const versionStatus = document.getElementById('version-status');
     const versionDiff = document.getElementById('version-diff');
+    const guideLayout = document.getElementById('guide-layout');
+    const guideSidebar = document.getElementById('guide-sidebar');
+    const toc = document.getElementById('toc');
+    const tocList = document.getElementById('toc-list');
+    const themeToggle = document.getElementById('theme-toggle');
+    const themeLabel = document.getElementById('theme-label');
+    const themeStorageKey = 'hiyori-guide-theme';
     let versionEntries = [];
     let currentMarkdown = '';
     let assetBaseUrl = null;
+    let tocHeadings = [];
+
+    function applyTheme(theme) {
+      const isDark = theme === 'dark';
+      document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+      const label = isDark ? '라이트 모드로 전환' : '다크 모드로 전환';
+      themeToggle.setAttribute('aria-label', label);
+      themeToggle.setAttribute('title', isDark ? '다크 모드' : '라이트 모드');
+      themeToggle.setAttribute('aria-pressed', String(isDark));
+      themeLabel.textContent = isDark ? '다크 모드' : '라이트 모드';
+    }
+
+    try { applyTheme(localStorage.getItem(themeStorageKey) || 'light'); }
+    catch { applyTheme('light'); }
+    themeToggle.addEventListener('click', () => {
+      const nextTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(nextTheme);
+      try { localStorage.setItem(themeStorageKey, nextTheme); } catch {}
+    });
+
+    function buildTableOfContents() {
+      tocHeadings = [...guide.querySelectorAll('h2')];
+      tocList.replaceChildren();
+      tocHeadings.forEach((heading, index) => {
+        const id = `guide-heading-${index + 1}`;
+        heading.id = id;
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = `#${id}`;
+        link.textContent = heading.textContent.trim();
+        item.append(link);
+        tocList.append(item);
+      });
+      toc.hidden = tocHeadings.length === 0;
+      guideSidebar.hidden = tocHeadings.length === 0;
+      guideLayout.classList.toggle('has-toc', tocHeadings.length > 0);
+      updateActiveTocItem();
+    }
+
+    function updateActiveTocItem() {
+      if (!tocHeadings.length) return;
+      let active = tocHeadings[0];
+      for (const heading of tocHeadings) {
+        if (heading.getBoundingClientRect().top <= 140) active = heading;
+        else break;
+      }
+      if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) active = tocHeadings.at(-1);
+      for (const link of tocList.querySelectorAll('a')) {
+        if (link.hash === `#${active.id}`) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+      }
+    }
+
+    window.addEventListener('scroll', updateActiveTocItem, { passive: true });
+    window.addEventListener('resize', updateActiveTocItem, { passive: true });
 
     function showStatus(message) {
       status.textContent = message;
@@ -388,14 +567,15 @@
       const flushParagraph = () => {
         if (!paragraph.length) return;
         const p = document.createElement('p');
-        if (paragraph.every(line => line.indent === paragraph[0].indent)) {
+        if (paragraph.every(line => line.indent === paragraph[0].indent) && paragraph[0].indent === 0) {
           const margin = indentationStyle(paragraph[0].indent);
           if (margin) p.style.marginInlineStart = margin;
           appendInline(p, paragraph.map(line => line.text).join(' '));
         } else {
-          for (const line of paragraph) {
+          for (const [index, line] of paragraph.entries()) {
             const span = document.createElement('span');
             span.style.display = 'block';
+            if (index > 0) span.style.marginBlockStart = '.75rem';
             const margin = indentationStyle(line.indent);
             if (margin) span.style.marginInlineStart = margin;
             appendInline(span, line.text);
@@ -539,7 +719,9 @@
         const title = markdown.match(/^#\s+(.+)$/m)?.[1];
         if (title) document.title = title;
         status.hidden = true;
+        guideLayout.hidden = false;
         guide.hidden = false;
+        buildTableOfContents();
 
         if (envelope.history) {
           try {

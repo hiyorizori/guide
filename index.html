@@ -61,7 +61,7 @@
       padding-inline: .75rem;
     }
     .guide-layout[hidden] { display: none; }
-    .guide-layout:not(.has-toc) { grid-template-columns: minmax(0, 50rem); justify-content: center; }
+    .guide-layout:not(.has-sidebar) { grid-template-columns: minmax(0, 50rem); justify-content: center; }
     main {
       max-inline-size: 50rem;
       min-inline-size: 0;
@@ -79,6 +79,31 @@
       min-block-size: 0;
       margin-block-start: clamp(1rem, 4vw, 3rem);
     }
+    .version-picker { display: flex; flex: none; flex-direction: column; gap: .4rem; padding: .7rem; border-radius: .75rem; background: var(--surface); color: var(--text); }
+    .version-picker[hidden] { display: none; }
+    .version-picker label { color: var(--muted); font-size: .78rem; font-weight: 700; }
+    .version-select-wrap { position: relative; }
+    .version-picker select {
+      display: block;
+      inline-size: 100%;
+      min-block-size: 2.55rem;
+      appearance: none;
+      padding: .5rem 2rem .5rem .7rem;
+      border: 1px solid var(--border);
+      border-radius: .55rem;
+      background: var(--control);
+      color: var(--text);
+      font: inherit;
+      font-size: .86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .version-picker select:hover, .version-picker select:focus-visible { border-color: var(--accent); }
+    .version-picker option { background: var(--control); color: var(--text); }
+    .version-picker select:disabled { opacity: .65; cursor: wait; }
+    .version-select-arrow { position: absolute; inset-inline-end: .7rem; inset-block-start: 50%; inline-size: .8rem; block-size: .8rem; color: var(--accent); pointer-events: none; transform: translateY(-50%); }
+    .version-load-status { margin: 0; color: var(--muted); font-size: .72rem; line-height: 1.4; }
+    .version-load-status[hidden] { display: none; }
     .theme-toggle {
       display: flex;
       flex: none;
@@ -192,7 +217,7 @@
     .version-panel[hidden] { display: none; }
     .version-panel summary { color: var(--accent); font-weight: 700; cursor: pointer; }
     .version-controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .75rem; }
-    .version-controls select, .version-controls button {
+    .version-controls button {
       min-height: 2.25rem;
       padding: .35rem .6rem;
       border: 1px solid var(--border);
@@ -211,14 +236,18 @@
     .diff-gap { padding: .2rem 0; color: var(--muted); text-align: center; }
     @media (max-width: 1100px) {
       .guide-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
-      .guide-sidebar { inset-block-start: .25rem; z-index: 2; max-block-size: 7rem; margin-block-start: .5rem; gap: .25rem; }
-      .theme-toggle { min-block-size: 2.2rem; padding: .25rem .55rem; }
-      .theme-toggle svg { inline-size: 1.2rem; block-size: 1.2rem; }
-      .toc { max-block-size: 4.5rem; padding: .35rem .55rem; }
+      .guide-sidebar { inset-block-start: .25rem; z-index: 2; max-block-size: 9rem; margin-block-start: .5rem; gap: .2rem; }
+      .version-picker { gap: .2rem; padding: .4rem .55rem; }
+      .version-picker label { font-size: .72rem; }
+      .version-picker select { min-block-size: 2rem; padding: .3rem 1.8rem .3rem .55rem; font-size: .8rem; }
+      .version-select-arrow { inset-inline-end: .55rem; inline-size: .7rem; block-size: .7rem; }
+      .theme-toggle { min-block-size: 1.9rem; padding: .2rem .55rem; font-size: .82rem; }
+      .theme-toggle svg { inline-size: 1.1rem; block-size: 1.1rem; }
+      .toc { max-block-size: 3.5rem; padding: .25rem .4rem; }
       .toc ol { display: flex; gap: .25rem; overflow-x: auto; margin: 0; padding-block: .15rem; }
       .toc li + li { margin: 0; }
       .toc a { padding: .3rem .5rem; white-space: nowrap; font-size: .82rem; }
-      h2[id], h3[id], h4[id] { scroll-margin-block-start: 8rem; }
+      h2[id], h3[id], h4[id] { scroll-margin-block-start: 10rem; }
       main { padding: .75rem 0 2rem; }
     }
     @media print {
@@ -250,14 +279,23 @@
   <details class="version-panel" id="version-panel" hidden>
     <summary>이전 버전과 변경점 비교</summary>
     <div class="version-controls">
-      <select id="version-select" aria-label="비교할 이전 버전"></select>
-      <button id="compare-version" type="button">비교</button>
+      <button id="compare-version" type="button">선택 버전과 최신 버전 비교</button>
     </div>
     <p class="version-status" id="version-status" role="status" aria-live="polite"></p>
     <div class="version-diff" id="version-diff" hidden></div>
   </details>
   <div class="guide-layout" id="guide-layout" hidden>
     <aside class="guide-sidebar" id="guide-sidebar" hidden>
+      <div class="version-picker" id="version-picker" hidden>
+        <label for="version-select">문서 버전</label>
+        <div class="version-select-wrap">
+          <select id="version-select" aria-label="문서 버전 선택"></select>
+          <svg class="version-select-arrow" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false">
+            <path d="m3.5 6 4.5 4.5L12.5 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+        </div>
+        <p class="version-load-status" id="version-load-status" role="status" aria-live="polite" hidden></p>
+      </div>
       <button class="theme-toggle" id="theme-toggle" type="button" aria-label="다크 모드로 전환" aria-pressed="false" title="라이트 모드">
         <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false">
           <circle cx="12" cy="12" r="4"></circle>
@@ -283,13 +321,17 @@
     const versionDiff = document.getElementById('version-diff');
     const guideLayout = document.getElementById('guide-layout');
     const guideSidebar = document.getElementById('guide-sidebar');
+    const versionPicker = document.getElementById('version-picker');
     const toc = document.getElementById('toc');
     const tocList = document.getElementById('toc-list');
+    const versionLoadStatus = document.getElementById('version-load-status');
+    const compareButton = document.getElementById('compare-version');
     const themeToggle = document.getElementById('theme-toggle');
     const themeLabel = document.getElementById('theme-label');
     const themeStorageKey = 'hiyori-guide-theme';
     let versionEntries = [];
-    let currentMarkdown = '';
+    let latestMarkdown = '';
+    let displayedVersionIndex = 0;
     let assetBaseUrl = null;
     let tocHeadings = [];
 
@@ -325,9 +367,18 @@
         tocList.append(item);
       });
       toc.hidden = tocHeadings.length === 0;
-      guideSidebar.hidden = tocHeadings.length === 0;
-      guideLayout.classList.toggle('has-toc', tocHeadings.length > 0);
+      guideSidebar.hidden = false;
+      guideLayout.classList.add('has-sidebar');
       updateActiveTocItem();
+    }
+
+    function renderGuideMarkdown(markdown) {
+      guide.replaceChildren(renderMarkdown(markdown));
+      const title = markdown.match(/^#\s+(.+)$/m)?.[1];
+      if (title) document.title = title;
+      guideLayout.hidden = false;
+      guide.hidden = false;
+      buildTableOfContents();
     }
 
     function updateActiveTocItem() {
@@ -403,19 +454,67 @@
       }
     }
 
-    function setVersionEntries(entries) {
-      versionEntries = entries;
+    function formatVersionLabel(entry) {
+      if (!entry.versionId) return entry.isLatest ? '최신 버전' : '이전 보관본';
+      const revision = /-r(\d+)$/.exec(entry.versionId)?.[1];
+      const date = `${entry.versionId.slice(0, 4)}-${entry.versionId.slice(4, 6)}-${entry.versionId.slice(6, 8)}`;
+      return `${date}${revision ? ` · 수정 ${revision}` : ''}${entry.isLatest ? ' · 최신' : ''}`;
+    }
+
+    function setVersionEntries(latestEntry, entries) {
+      versionEntries = [{ ...latestEntry, isLatest: true }, ...entries.map(entry => ({ ...entry, isLatest: false }))];
       versionSelect.replaceChildren();
-      for (const [index, entry] of entries.entries()) {
+      for (const [index, entry] of versionEntries.entries()) {
         const option = document.createElement('option');
         option.value = String(index);
-        const revision = entry.versionId ? /-r(\d+)$/.exec(entry.versionId)?.[1] : null;
-        const date = entry.versionId ? `${entry.versionId.slice(0, 4)}-${entry.versionId.slice(4, 6)}-${entry.versionId.slice(6, 8)}` : null;
-        option.textContent = date ? `${date}${revision ? ` (수정 ${revision})` : ''}` : '이전 보관본';
+        option.textContent = formatVersionLabel(entry);
         versionSelect.append(option);
       }
+      versionSelect.value = '0';
+      displayedVersionIndex = 0;
+      versionPicker.hidden = false;
       versionPanel.hidden = entries.length === 0;
+      compareButton.disabled = true;
       if (entries.length) versionStatus.textContent = `이전 버전 ${entries.length}개를 불러왔습니다.`;
+    }
+
+    async function showSelectedVersion() {
+      const index = Number(versionSelect.value);
+      const entry = versionEntries[index];
+      if (!entry) return;
+      if (entry.isLatest) {
+        renderGuideMarkdown(latestMarkdown);
+        displayedVersionIndex = 0;
+        versionLoadStatus.hidden = true;
+        compareButton.disabled = true;
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        return;
+      }
+
+      versionSelect.disabled = true;
+      compareButton.disabled = true;
+      versionLoadStatus.textContent = `${formatVersionLabel(entry)} 불러오는 중…`;
+      versionLoadStatus.hidden = false;
+      try {
+        const response = await fetch(new URL(entry.filename, assetBaseUrl), { cache: 'no-store', redirect: 'error' });
+        if (!response.ok) throw new Error(`${entry.filename} 파일을 찾을 수 없습니다.`);
+        const envelope = await response.json();
+        const keyBytes = decodeBase64Url(entry.key);
+        if (keyBytes.length !== 32 || encodeBase64Url(keyBytes) !== entry.key) throw new Error('버전 복호화 키가 올바르지 않습니다.');
+        const plaintext = await decryptEnvelopeSection(envelope, keyBytes);
+        const markdown = new TextDecoder('utf-8', { fatal: true }).decode(plaintext);
+        renderGuideMarkdown(markdown);
+        displayedVersionIndex = index;
+        versionLoadStatus.textContent = `${formatVersionLabel(entry)} 표시 중`;
+        compareButton.disabled = false;
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      } catch (error) {
+        versionLoadStatus.textContent = error instanceof Error ? error.message : '과거 버전을 불러오지 못했습니다.';
+        versionSelect.value = String(displayedVersionIndex);
+        compareButton.disabled = displayedVersionIndex === 0;
+      } finally {
+        versionSelect.disabled = false;
+      }
     }
 
     function createLineDiff(previousText, latestText) {
@@ -491,7 +590,7 @@
 
     async function compareSelectedVersion() {
       const entry = versionEntries[Number(versionSelect.value)];
-      if (!entry || !assetBaseUrl) return;
+      if (!entry || entry.isLatest || !assetBaseUrl) return;
       versionStatus.textContent = '이전 버전을 불러와 비교하고 있습니다.';
       versionDiff.hidden = true;
       try {
@@ -502,7 +601,7 @@
         if (keyBytes.length !== 32 || encodeBase64Url(keyBytes) !== entry.key) throw new Error('이전 버전 키가 올바르지 않습니다.');
         const plaintext = await decryptEnvelopeSection(envelope, keyBytes);
         const previousMarkdown = new TextDecoder('utf-8', { fatal: true }).decode(plaintext);
-        renderLineDiff(createLineDiff(previousMarkdown, currentMarkdown));
+        renderLineDiff(createLineDiff(previousMarkdown, latestMarkdown));
         versionPanel.open = true;
       } catch (error) {
         versionStatus.textContent = error instanceof Error ? error.message : '이전 버전을 비교하지 못했습니다.';
@@ -713,35 +812,36 @@
         const envelope = await response.json();
         const plaintext = await decryptEnvelopeSection(envelope, keyBytes);
         const markdown = new TextDecoder('utf-8', { fatal: true }).decode(plaintext);
-        currentMarkdown = markdown;
-        const rendered = renderMarkdown(markdown);
-        guide.replaceChildren(rendered);
-        const title = markdown.match(/^#\s+(.+)$/m)?.[1];
-        if (title) document.title = title;
+        latestMarkdown = markdown;
+        renderGuideMarkdown(markdown);
         status.hidden = true;
-        guideLayout.hidden = false;
-        guide.hidden = false;
-        buildTableOfContents();
-
+        const latestEntry = { versionId: route.versionId, filename: route.filename, key: route.key };
+        let entries = [];
+        let historyReadFailed = false;
         if (envelope.history) {
           try {
             const historyBytes = await decryptEnvelopeSection(envelope, keyBytes, 'history');
             const parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(historyBytes));
             if (!Array.isArray(parsed)) throw new Error();
-            const entries = parsed.map(validateVersionEntry);
+            entries = parsed.map(validateVersionEntry);
             if (entries.some(entry => entry === null)) throw new Error();
-            setVersionEntries(entries);
           } catch {
-            versionPanel.hidden = false;
-            versionStatus.textContent = '문서는 열었지만 암호화된 버전 이력을 읽지 못했습니다.';
+            entries = [];
+            historyReadFailed = true;
           }
+        }
+        setVersionEntries(latestEntry, entries);
+        if (historyReadFailed) {
+          versionPanel.hidden = false;
+          versionStatus.textContent = '문서는 열었지만 암호화된 버전 이력을 읽지 못했습니다.';
         }
       } catch (error) {
         showStatus(error instanceof Error ? error.message : '문서를 불러오지 못했습니다.');
       }
     }
 
-    document.getElementById('compare-version').addEventListener('click', () => void compareSelectedVersion());
+    versionSelect.addEventListener('change', () => void showSelectedVersion());
+    compareButton.addEventListener('click', () => void compareSelectedVersion());
     void openGuide();
   </script>
 </body>

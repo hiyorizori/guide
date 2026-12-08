@@ -216,17 +216,6 @@
     }
     .version-panel[hidden] { display: none; }
     .version-panel summary { color: var(--accent); font-weight: 700; cursor: pointer; }
-    .version-controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .75rem; }
-    .version-controls button {
-      min-height: 2.25rem;
-      padding: .35rem .6rem;
-      border: 1px solid var(--border);
-      border-radius: .4rem;
-      background: var(--control);
-      color: var(--text);
-      font: inherit;
-    }
-    .version-controls button { color: var(--accent); cursor: pointer; font-weight: 650; }
     .version-status { margin-block: .5rem 0; color: var(--text); font-size: .85rem; }
     .version-diff { max-block-size: 45vh; margin-block-start: .5rem; padding: .5rem; overflow: auto; border-radius: .5rem; background: var(--diff-surface); }
     .diff-line { display: grid; grid-template-columns: 1.2em minmax(0, 1fr); font: .82rem/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -278,9 +267,6 @@
   <p class="status" id="status" role="status" aria-live="polite" hidden></p>
   <details class="version-panel" id="version-panel" hidden>
     <summary>이전 버전과 변경점 비교</summary>
-    <div class="version-controls">
-      <button id="compare-version" type="button">선택 버전과 최신 버전 비교</button>
-    </div>
     <p class="version-status" id="version-status" role="status" aria-live="polite"></p>
     <div class="version-diff" id="version-diff" hidden></div>
   </details>
@@ -325,13 +311,13 @@
     const toc = document.getElementById('toc');
     const tocList = document.getElementById('toc-list');
     const versionLoadStatus = document.getElementById('version-load-status');
-    const compareButton = document.getElementById('compare-version');
     const themeToggle = document.getElementById('theme-toggle');
     const themeLabel = document.getElementById('theme-label');
     const themeStorageKey = 'hiyori-guide-theme';
     let versionEntries = [];
     let latestMarkdown = '';
     let displayedVersionIndex = 0;
+    let comparisonRequestId = 0;
     let assetBaseUrl = null;
     let tocHeadings = [];
 
@@ -474,25 +460,27 @@
       displayedVersionIndex = 0;
       versionPicker.hidden = false;
       versionPanel.hidden = entries.length === 0;
-      compareButton.disabled = true;
-      if (entries.length) versionStatus.textContent = `이전 버전 ${entries.length}개를 불러왔습니다.`;
     }
 
     async function showSelectedVersion() {
       const index = Number(versionSelect.value);
       const entry = versionEntries[index];
       if (!entry) return;
+      if (versionPanel.open) {
+        comparisonRequestId++;
+        versionDiff.hidden = true;
+        if (!entry.isLatest) versionStatus.textContent = '선택한 버전을 불러오는 중입니다.';
+      }
       if (entry.isLatest) {
         renderGuideMarkdown(latestMarkdown);
         displayedVersionIndex = 0;
         versionLoadStatus.hidden = true;
-        compareButton.disabled = true;
         window.scrollTo({ top: 0, behavior: 'instant' });
+        if (versionPanel.open) void compareSelectedVersion();
         return;
       }
 
       versionSelect.disabled = true;
-      compareButton.disabled = true;
       versionLoadStatus.textContent = `${formatVersionLabel(entry)} 불러오는 중…`;
       versionLoadStatus.hidden = false;
       try {
@@ -506,12 +494,11 @@
         renderGuideMarkdown(markdown);
         displayedVersionIndex = index;
         versionLoadStatus.textContent = `${formatVersionLabel(entry)} 표시 중`;
-        compareButton.disabled = false;
         window.scrollTo({ top: 0, behavior: 'instant' });
+        if (versionPanel.open) void compareSelectedVersion();
       } catch (error) {
         versionLoadStatus.textContent = error instanceof Error ? error.message : '과거 버전을 불러오지 못했습니다.';
         versionSelect.value = String(displayedVersionIndex);
-        compareButton.disabled = displayedVersionIndex === 0;
       } finally {
         versionSelect.disabled = false;
       }
@@ -589,10 +576,16 @@
     }
 
     async function compareSelectedVersion() {
-      const entry = versionEntries[Number(versionSelect.value)];
-      if (!entry || entry.isLatest || !assetBaseUrl) return;
-      versionStatus.textContent = '이전 버전을 불러와 비교하고 있습니다.';
+      const selectedIndex = Number(versionSelect.value);
+      const requestId = ++comparisonRequestId;
+      const entry = versionEntries[selectedIndex];
+      if (!entry || !assetBaseUrl) return;
       versionDiff.hidden = true;
+      if (entry.isLatest) {
+        versionStatus.textContent = '비교할 과거 버전을 선택해주세요.';
+        return;
+      }
+      versionStatus.textContent = '이전 버전을 불러와 비교하고 있습니다.';
       try {
         const response = await fetch(new URL(entry.filename, assetBaseUrl), { cache: 'no-store', redirect: 'error' });
         if (!response.ok) throw new Error(`${entry.filename} 파일을 찾을 수 없습니다.`);
@@ -601,9 +594,11 @@
         if (keyBytes.length !== 32 || encodeBase64Url(keyBytes) !== entry.key) throw new Error('이전 버전 키가 올바르지 않습니다.');
         const plaintext = await decryptEnvelopeSection(envelope, keyBytes);
         const previousMarkdown = new TextDecoder('utf-8', { fatal: true }).decode(plaintext);
+        if (requestId !== comparisonRequestId || !versionPanel.open || Number(versionSelect.value) !== selectedIndex) return;
         renderLineDiff(createLineDiff(previousMarkdown, latestMarkdown));
         versionPanel.open = true;
       } catch (error) {
+        if (requestId !== comparisonRequestId || !versionPanel.open || Number(versionSelect.value) !== selectedIndex) return;
         versionStatus.textContent = error instanceof Error ? error.message : '이전 버전을 비교하지 못했습니다.';
       }
     }
@@ -841,7 +836,10 @@
     }
 
     versionSelect.addEventListener('change', () => void showSelectedVersion());
-    compareButton.addEventListener('click', () => void compareSelectedVersion());
+    versionPanel.addEventListener('toggle', () => {
+      if (versionPanel.open) void compareSelectedVersion();
+      else comparisonRequestId++;
+    });
     void openGuide();
   </script>
 </body>
